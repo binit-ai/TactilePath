@@ -19,16 +19,58 @@ services:
       timeout: 5s
       retries: 10
 
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: tactilepath-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-tactilepath}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in .env}
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+
   api:
     build: ./apps/api
     container_name: tactilepath-api
     environment:
-      PORT: ${API_PORT:-4000}
+      PORT: 4000
       DATABASE_URL: postgres://${POSTGRES_USER:-tactilepath}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-tactilepath}
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-tactilepath}:${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in .env}@rabbitmq:5672
     ports:
-      - "${API_PORT:-4000}:4000"
+      - "4000:4000"
     depends_on:
       postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  ml-worker:
+    build: ./services/ml-worker
+    container_name: tactilepath-ml-worker
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-tactilepath}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-tactilepath}
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-tactilepath}:${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in .env}@rabbitmq:5672
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  geo-worker:
+    build: ./services/geo-worker
+    container_name: tactilepath-geo-worker
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-tactilepath}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-tactilepath}
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-tactilepath}:${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in .env}@rabbitmq:5672
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
 
 volumes:

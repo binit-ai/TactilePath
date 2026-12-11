@@ -2,8 +2,10 @@ import Fastify from 'fastify';
 import cors from '@fastify/cors';
 import { z } from 'zod';
 import { pool } from './db.js';
+import { getRabbitChannel, publishEvent } from './rabbit.js';
 
 const MIN_EDGE_CONFIDENCE = 0.35;
+const AUTO_VERIFY_THRESHOLD = 0.75;
 
 const app = Fastify({ logger: true });
 await app.register(cors, { origin: true });
@@ -91,11 +93,26 @@ app.post('/reports', async (req, reply) => {
     });
   }
 
+  // Route mid-confidence observations through server verification; fast-track high-confidence ones.
+  const needsVerify = edgeConfidence < AUTO_VERIFY_THRESHOLD;
+  const routingKey = needsVerify ? 'hazard.reported' : 'hazard.verified';
+
+  await publishEvent(routingKey, {
+    observationId: insert.rows[0].id,
+    clientReportId: idempotencyKey,
+    hazardClass,
+    edgeConfidence,
+    lat,
+    lon,
+    notes: notes || null
+  });
+
   return reply.code(202).send({
     status: 'accepted',
     idempotent: false,
     observationId: insert.rows[0].id,
-    clientReportId: idempotencyKey
+    clientReportId: idempotencyKey,
+    nextStage: needsVerify ? 'ml_worker' : 'geo_worker'
   });
 });
 
@@ -140,4 +157,5 @@ app.get<{ Params: { z: string; x: string; y: string } }>(
 );
 
 const PORT = Number(process.env.PORT || 4000);
+await getRabbitChannel();
 await app.listen({ port: PORT, host: '0.0.0.0' });

@@ -1,0 +1,30 @@
+# Environment secrets
+.env
+.env.*
+!.env.example
+
+# Dependencies and build outputs
+node_modules/
+dist/
+build/
+coverage/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# ML artifacts and large model weights
+*.pt
+*.onnx
+ml/runs/
+infra/osm/data/
+
+# Logs and OS files
+*.log
+.DS_Store
+Thumbs.db
+
+# Local agent customizations
+.agents/

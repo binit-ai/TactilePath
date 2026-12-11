@@ -1,0 +1,23 @@
+name: tactilepath
+
+services:
+  postgres:
+    build: ./infra/postgres
+    container_name: tactilepath-db
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-tactilepath}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-tactilepath}
+    ports:
+      - "${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-tactilepath} -d ${POSTGRES_DB:-tactilepath}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  pgdata:

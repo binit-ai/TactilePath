@@ -6,13 +6,15 @@ Offline-first geospatial accessibility mapping and hazard-aware pedestrian routi
 
 ```text
 .
+├── apps/
+│   └── api/                   # Fastify REST & PostGIS MVT vector tile API
 ├── db/
 │   ├── 01_schema.sql          # PostGIS + pgRouting tables and GIST spatial indexes
 │   └── 02_seed.sql            # Howard University sidewalk corridor and sample hazards
 ├── infra/
 │   └── postgres/
 │       └── Dockerfile         # PostgreSQL 16 with PostGIS 3 and pgRouting
-├── docker-compose.yml         # Local containerized database stack
+├── docker-compose.yml         # Local containerized stack
 └── .env.example               # Environment variable template
 ```
 
@@ -24,18 +26,26 @@ Offline-first geospatial accessibility mapping and hazard-aware pedestrian routi
 cp .env.example .env
 ```
 
-2. Start PostgreSQL with PostGIS and pgRouting:
+2. Build and start PostgreSQL/PostGIS and the API:
 
 ```bash
 docker compose up -d --build
 ```
 
-3. Verify the seeded sidewalk graph and spatial queries:
+3. Verify the API and vector tile server:
 
 ```bash
-docker exec tactilepath-db psql -U tactilepath -d tactilepath \
-  -c "SELECT id, street_name, length_m, wheelchair_penalty, vision_penalty FROM sidewalk_edges ORDER BY id;"
+curl http://localhost:4000/health
+curl http://localhost:4000/hazards
+curl -I http://localhost:4000/tiles/hazards/15/9373/12532.mvt
 ```
+
+## API Endpoints
+
+- `GET /health`: Verifies API and PostgreSQL connectivity.
+- `GET /hazards`: Returns canonical hazards as a GeoJSON `FeatureCollection`.
+- `POST /reports`: Validates citizen hazard reports, enforces a `0.35` minimum confidence gate, and deduplicates offline retries using the `Idempotency-Key` UUID header.
+- `GET /tiles/hazards/:z/:x/:y.mvt`: Generates Mapbox Vector Tiles directly from PostGIS (`ST_AsMVT`).
 
 ## Data Model
 

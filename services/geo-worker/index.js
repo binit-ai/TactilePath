@@ -23,30 +23,44 @@ const DEFAULT_SEVERITY = {
 
 const pool = new Pool({ connectionString: DB_URL });
 
+// Recompute length-scaled AccessMap / Project Sidewalk (1-5 severity) penalties for an edge.
 async function updateEdgePenalties(edgeId) {
   if (!edgeId) return;
   await pool.query(
-    `UPDATE sidewalk_edges
+    `UPDATE sidewalk_edges e
      SET wheelchair_penalty = COALESCE((
-           SELECT SUM(CASE hazard_class
-             WHEN 'curb_ramp_missing' THEN 10000
-             WHEN 'missing_sidewalk'  THEN 10000
-             WHEN 'curb_ramp_damaged' THEN 1200
-             WHEN 'sidewalk_obstruction' THEN 800
-             ELSE 250 END)
-           FROM canonical_hazards
-           WHERE snapped_edge_id = $1 AND status IN ('ACTIVE', 'DISPATCHED')
+           SELECT ROUND(SUM(
+             e.length_m
+             * (ARRAY[0.25, 0.75, 2.0, 5.0, 25.0])[h.severity]
+             * CASE h.hazard_class
+                 WHEN 'curb_ramp_missing'      THEN 1.5
+                 WHEN 'missing_sidewalk'       THEN 1.5
+                 WHEN 'curb_ramp_damaged'      THEN 1.2
+                 WHEN 'sidewalk_obstruction'   THEN 1.0
+                 WHEN 'surface_heave'          THEN 0.9
+                 WHEN 'tactile_paving_damaged' THEN 0.15
+                 ELSE 0.5 END
+           )::numeric, 1)
+           FROM canonical_hazards h
+           WHERE h.snapped_edge_id = $1 AND h.status IN ('ACTIVE', 'DISPATCHED')
          ), 0),
          vision_penalty = COALESCE((
-           SELECT SUM(CASE hazard_class
-             WHEN 'tactile_paving_damaged' THEN 900
-             WHEN 'sidewalk_obstruction'   THEN 900
-             WHEN 'missing_sidewalk'       THEN 2000
-             ELSE 300 END)
-           FROM canonical_hazards
-           WHERE snapped_edge_id = $1 AND status IN ('ACTIVE', 'DISPATCHED')
+           SELECT ROUND(SUM(
+             e.length_m
+             * (ARRAY[0.25, 0.75, 2.0, 5.0, 25.0])[h.severity]
+             * CASE h.hazard_class
+                 WHEN 'missing_sidewalk'       THEN 1.5
+                 WHEN 'tactile_paving_damaged' THEN 1.3
+                 WHEN 'sidewalk_obstruction'   THEN 1.2
+                 WHEN 'surface_heave'          THEN 0.7
+                 WHEN 'curb_ramp_missing'      THEN 0.4
+                 WHEN 'curb_ramp_damaged'      THEN 0.4
+                 ELSE 0.5 END
+           )::numeric, 1)
+           FROM canonical_hazards h
+           WHERE h.snapped_edge_id = $1 AND h.status IN ('ACTIVE', 'DISPATCHED')
          ), 0)
-     WHERE id = $1`,
+     WHERE e.id = $1`,
     [edgeId]
   );
 }

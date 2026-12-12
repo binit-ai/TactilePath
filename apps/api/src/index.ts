@@ -3,6 +3,8 @@ import cors from '@fastify/cors';
 import { z } from 'zod';
 import { pool } from './db.js';
 import { getRabbitChannel, publishEvent } from './rabbit.js';
+import { routingRoutes } from './routing.js';
+import { open311Routes } from './open311.js';
 
 const MIN_EDGE_CONFIDENCE = 0.35;
 const AUTO_VERIFY_THRESHOLD = 0.75;
@@ -157,5 +159,7 @@ app.get<{ Params: { z: string; x: string; y: string } }>(
 );
 
 const PORT = Number(process.env.PORT || 4000);
+await app.register(routingRoutes);
+await app.register(open311Routes);
 await getRabbitChannel();
 await app.listen({ port: PORT, host: '0.0.0.0' });

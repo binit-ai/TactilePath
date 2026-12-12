@@ -38,8 +38,37 @@ VALUES
    (SELECT id FROM sidewalk_edges WHERE street_name = 'Howard Pl NW'),
    ST_SetSRID(ST_MakePoint(-77.0209, 38.9227), 4326));
 
-UPDATE sidewalk_edges SET wheelchair_penalty = 10000
-WHERE street_name = 'Georgia Ave NW' AND source_vertex = 1;
-
-UPDATE sidewalk_edges SET vision_penalty = 900
-WHERE street_name = 'Howard Pl NW';
+-- Length-scaled AccessMap / Project Sidewalk (1-5 severity) routing penalties.
+UPDATE sidewalk_edges e
+SET wheelchair_penalty = COALESCE((
+      SELECT ROUND(SUM(
+        e.length_m
+        * (ARRAY[0.25, 0.75, 2.0, 5.0, 25.0])[h.severity]
+        * CASE h.hazard_class
+            WHEN 'curb_ramp_missing'      THEN 1.5
+            WHEN 'missing_sidewalk'       THEN 1.5
+            WHEN 'curb_ramp_damaged'      THEN 1.2
+            WHEN 'sidewalk_obstruction'   THEN 1.0
+            WHEN 'surface_heave'          THEN 0.9
+            WHEN 'tactile_paving_damaged' THEN 0.15
+            ELSE 0.5 END
+      )::numeric, 1)
+      FROM canonical_hazards h
+      WHERE h.snapped_edge_id = e.id AND h.status IN ('ACTIVE', 'DISPATCHED')
+    ), 0),
+    vision_penalty = COALESCE((
+      SELECT ROUND(SUM(
+        e.length_m
+        * (ARRAY[0.25, 0.75, 2.0, 5.0, 25.0])[h.severity]
+        * CASE h.hazard_class
+            WHEN 'missing_sidewalk'       THEN 1.5
+            WHEN 'tactile_paving_damaged' THEN 1.3
+            WHEN 'sidewalk_obstruction'   THEN 1.2
+            WHEN 'surface_heave'          THEN 0.7
+            WHEN 'curb_ramp_missing'      THEN 0.4
+            WHEN 'curb_ramp_damaged'      THEN 0.4
+            ELSE 0.5 END
+      )::numeric, 1)
+      FROM canonical_hazards h
+      WHERE h.snapped_edge_id = e.id AND h.status IN ('ACTIVE', 'DISPATCHED')
+    ), 0);

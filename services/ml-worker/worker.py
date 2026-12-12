@@ -40,7 +40,14 @@ def main():
     )
     ch.queue_bind(queue="q.verify", exchange=EXCHANGE, routing_key="hazard.reported")
 
+    def ensure_db():
+        nonlocal db
+        if db is None or db.closed:
+            db = connect_with_retry(lambda: psycopg.connect(DB_URL), "Postgres")
+        return db
+
     def on_message(channel, method, _props, body):
+        nonlocal db
         try:
             msg = json.loads(body.decode("utf-8"))
             obs_id = msg["observationId"]
@@ -50,12 +57,23 @@ def main():
             server_conf = round(min(0.96, edge_conf + 0.14), 3)
             approved = server_conf >= APPROVAL_THRESHOLD
 
-            with db.cursor() as cur:
-                cur.execute(
-                    "UPDATE raw_observations SET server_confidence = %s WHERE id = %s",
-                    (server_conf, obs_id),
-                )
-            db.commit()
+            # Recover transparently from dropped database sockets across container restarts.
+            try:
+                conn = ensure_db()
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "UPDATE raw_observations SET server_confidence = %s WHERE id = %s",
+                        (server_conf, obs_id),
+                    )
+                conn.commit()
+            except psycopg.OperationalError:
+                db = connect_with_retry(lambda: psycopg.connect(DB_URL), "Postgres")
+                with db.cursor() as cur:
+                    cur.execute(
+                        "UPDATE raw_observations SET server_confidence = %s WHERE id = %s",
+                        (server_conf, obs_id),
+                    )
+                db.commit()
 
             if approved:
                 msg["serverConfidence"] = server_conf
@@ -73,7 +91,8 @@ def main():
         except Exception as err:
             # Dead-letter malformed or unrecoverable payloads rather than requeuing indefinitely.
             print(f"[ml-worker] Error -> DLQ: {err}")
-            db.rollback()
+            if db and not db.closed:
+                db.rollback()
             channel.basic_nack(delivery_tag=method.delivery_tag, requeue=False)
 
     print("[ml-worker] Listening on q.verify")

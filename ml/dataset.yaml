@@ -1,0 +1,16 @@
+# TactilePath YOLOv8 Dataset Configuration
+# 6 sidewalk hazard classes + 2 auxiliary privacy classes (faces & license plates)
+path: ./datasets/tactilepath
+train: images/train
+val: images/val
+test: images/test
+
+names:
+  0: curb_ramp_missing
+  1: curb_ramp_damaged
+  2: tactile_paving_damaged
+  3: surface_heave
+  4: sidewalk_obstruction
+  5: missing_sidewalk
+  6: privacy_face
+  7: privacy_license_plate

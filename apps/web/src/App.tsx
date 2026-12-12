@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   API_URL,
   listQueuedReports,
@@ -11,6 +11,7 @@ import {
   type QueuedReport
 } from './lib/offlineQueue';
 import { playAlertChime, speakText, vibrateWarning } from './lib/alerts';
+import { blurPrivacyAreas } from './lib/privacyBlur';
 import { HazardMap, type RouteOverlay } from './components/HazardMap';
 
 interface Intersection {
@@ -52,10 +53,84 @@ export function App() {
   const [toIdx, setToIdx] = useState(2);
   const [routeResult, setRouteResult] = useState<RouteResult | null>(null);
 
+  const workerRef = useRef<Worker | null>(null);
+  const [aiBackend, setAiBackend] = useState('loading worker...');
+  const [aiPreview, setAiPreview] = useState<{ url: string; latencyMs: number; blurred: number } | null>(null);
   const [reportClass, setReportClass] = useState<HazardClass>('sidewalk_obstruction');
   const [reportLocIdx, setReportLocIdx] = useState(4);
   const [reportConf, setReportConf] = useState(0.85);
   const [reportNotes, setReportNotes] = useState('');
+
+  useEffect(() => {
+    const worker = new Worker(new URL('./workers/edgeDetector.worker.ts', import.meta.url), { type: 'module' });
+    workerRef.current = worker;
+    worker.onmessage = (e) => {
+      if (e.data.type === 'READY') setAiBackend(String(e.data.backend));
+    };
+    worker.postMessage({ id: 'init', type: 'INIT' });
+    return () => worker.terminate();
+  }, []);
+
+  async function scanBitmapWithEdgeAi(bitmap: ImageBitmap, hint?: HazardClass) {
+    const c = document.createElement('canvas');
+    c.width = Math.min(bitmap.width, 480);
+    c.height = Math.round((bitmap.height / bitmap.width) * c.width);
+    const ctx = c.getContext('2d')!;
+    ctx.drawImage(bitmap, 0, 0, c.width, c.height);
+    const rgba = ctx.getImageData(0, 0, c.width, c.height).data;
+
+    const detected = await new Promise<{
+      hazardClass: HazardClass;
+      confidence: number;
+      privacyBoxes: Array<[number, number, number, number]>;
+      latencyMs: number;
+      backend: string;
+    }>((resolve) => {
+      const w = workerRef.current!;
+      const reqId = crypto.randomUUID();
+      const onMsg = (e: MessageEvent) => {
+        if (e.data.id === reqId && e.data.type === 'RESULT') {
+          w.removeEventListener('message', onMsg);
+          resolve(e.data.result);
+        }
+      };
+      w.addEventListener('message', onMsg);
+      w.postMessage({ id: reqId, type: 'SCAN', rgba, width: c.width, height: c.height, hint });
+    });
+
+    const redacted = await blurPrivacyAreas(bitmap, detected.privacyBoxes);
+    setReportClass(detected.hazardClass);
+    setReportConf(detected.confidence);
+    setAiBackend(detected.backend);
+    setAiPreview({ url: redacted.previewUrl, latencyMs: detected.latencyMs, blurred: redacted.regionsBlurred });
+    const msg = `Edge-AI detected ${HAZARD_LABELS[detected.hazardClass]} (${Math.round(detected.confidence * 100)}%) in ${detected.latencyMs} ms. Privacy blur applied.`;
+    setStatusMsg(msg);
+    speakText(msg);
+  }
+
+  async function handlePhotoUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    await scanBitmapWithEdgeAi(await createImageBitmap(file));
+  }
+
+  async function handleTestEdgeFrame() {
+    const c = document.createElement('canvas');
+    c.width = 416;
+    c.height = 280;
+    const ctx = c.getContext('2d')!;
+    ctx.fillStyle = '#64748b';
+    ctx.fillRect(0, 0, 416, 280);
+    ctx.fillStyle = '#eab308';
+    ctx.fillRect(90, 155, 230, 80);
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(40, 200);
+    ctx.lineTo(380, 180);
+    ctx.stroke();
+    await scanBitmapWithEdgeAi(await createImageBitmap(c), reportClass);
+  }
 
   const isOnline = browserOnline && !simulateOffline;
 
@@ -262,7 +337,23 @@ export function App() {
           </section>
 
           <form className="card" onSubmit={handleSubmitReport} aria-label="Submit a sidewalk hazard">
-            <h2>Report Hazard (Offline-Ready)</h2>
+            <h2>Edge-AI Capture &amp; Offline Report</h2>
+            <div className="meta">Worker: {aiBackend}</div>
+            <div className="status-row">
+              <label className="btn" style={{ cursor: 'pointer' }}>
+                Scan Photo / Camera
+                <input type="file" accept="image/*" capture="environment" onChange={(e) => void handlePhotoUpload(e)} className="sr-only" />
+              </label>
+              <button type="button" className="btn" onClick={() => void handleTestEdgeFrame()}>
+                Run Edge Test Frame
+              </button>
+            </div>
+            {aiPreview && (
+              <div className="route-summary">
+                <img src={aiPreview.url} alt="Privacy-blurred hazard preview" style={{ width: '100%', maxHeight: 130, objectFit: 'cover', borderRadius: 6 }} />
+                <div className="meta">{aiPreview.latencyMs} ms in Web Worker · {aiPreview.blurred} privacy area(s) blurred</div>
+              </div>
+            )}
             <label className="field">
               <span>Hazard Type</span>
               <select value={reportClass} onChange={(e) => setReportClass(e.target.value as HazardClass)}>

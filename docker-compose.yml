@@ -63,6 +63,7 @@ services:
   ml-worker:
     build: ./services/ml-worker
     container_name: tactilepath-ml-worker
+    restart: unless-stopped
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER:-tactilepath}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-tactilepath}
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-tactilepath}:${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in .env}@rabbitmq:5672
@@ -75,6 +76,7 @@ services:
   geo-worker:
     build: ./services/geo-worker
     container_name: tactilepath-geo-worker
+    restart: unless-stopped
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER:-tactilepath}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-tactilepath}
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-tactilepath}:${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in .env}@rabbitmq:5672

@@ -17,7 +17,12 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
 
   // Stale-while-revalidate for vector tiles and hazard snapshots.
-  if (url.pathname.startsWith('/tiles/') || url.pathname === '/hazards') {
+  if (
+    url.pathname.startsWith('/tiles/') ||
+    url.pathname === '/hazards' ||
+    url.pathname.startsWith('/api/tiles/') ||
+    url.pathname === '/api/hazards'
+  ) {
     event.respondWith(
       caches.open(DATA_CACHE).then(async (cache) => {
         const cached = await cache.match(event.request);
@@ -32,6 +37,9 @@ self.addEventListener('fetch', (event) => {
     );
     return;
   }
+
+  // Do not cache dynamic API responses in the app shell cache.
+  if (url.pathname.startsWith('/api/')) return;
 
   // Network-first with offline shell fallback for same-origin assets.
   if (url.origin === self.location.origin) {

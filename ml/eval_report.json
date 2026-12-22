@@ -1,0 +1,171 @@
+{
+  "base_model": "yolov8n-cls.pt",
+  "epochs_configured": 25,
+  "imgsz": 224,
+  "batch": 64,
+  "train_seconds": 311.2,
+  "classes": [
+    "accessible_curb_ramp",
+    "clear_sidewalk",
+    "curb_ramp_missing",
+    "sidewalk_obstruction",
+    "surface_heave"
+  ],
+  "fp32_onnx": {
+    "model": "tactilepath-yolov8n-cls-fp32.onnx",
+    "size_mb": 5.79,
+    "test_samples": 2439,
+    "top1_accuracy": 0.7339,
+    "macro_f1": 0.7433,
+    "cpu_latency_p50_ms": 6.2,
+    "cpu_latency_p95_ms": 24.33,
+    "per_class": {
+      "accessible_curb_ramp": {
+        "precision": 0.9344,
+        "recall": 0.8837,
+        "f1": 0.9084,
+        "support": 129
+      },
+      "clear_sidewalk": {
+        "precision": 0.5043,
+        "recall": 0.5267,
+        "f1": 0.5152,
+        "support": 450
+      },
+      "curb_ramp_missing": {
+        "precision": 0.8792,
+        "recall": 0.8306,
+        "f1": 0.8542,
+        "support": 797
+      },
+      "sidewalk_obstruction": {
+        "precision": 0.657,
+        "recall": 0.7698,
+        "f1": 0.7089,
+        "support": 443
+      },
+      "surface_heave": {
+        "precision": 0.7583,
+        "recall": 0.7032,
+        "f1": 0.7297,
+        "support": 620
+      }
+    },
+    "confusion_matrix": [
+      [
+        114,
+        10,
+        4,
+        0,
+        1
+      ],
+      [
+        2,
+        237,
+        38,
+        101,
+        72
+      ],
+      [
+        1,
+        77,
+        662,
+        26,
+        31
+      ],
+      [
+        0,
+        52,
+        15,
+        341,
+        35
+      ],
+      [
+        5,
+        94,
+        34,
+        51,
+        436
+      ]
+    ]
+  },
+  "int8_onnx": {
+    "model": "tactilepath-yolov8n-cls-int8.onnx",
+    "size_mb": 1.52,
+    "test_samples": 2439,
+    "top1_accuracy": 0.7048,
+    "macro_f1": 0.7287,
+    "cpu_latency_p50_ms": 9.41,
+    "cpu_latency_p95_ms": 9.99,
+    "per_class": {
+      "accessible_curb_ramp": {
+        "precision": 0.9431,
+        "recall": 0.8992,
+        "f1": 0.9206,
+        "support": 129
+      },
+      "clear_sidewalk": {
+        "precision": 0.4361,
+        "recall": 0.5911,
+        "f1": 0.5019,
+        "support": 450
+      },
+      "curb_ramp_missing": {
+        "precision": 0.9155,
+        "recall": 0.7478,
+        "f1": 0.8232,
+        "support": 797
+      },
+      "sidewalk_obstruction": {
+        "precision": 0.6526,
+        "recall": 0.7336,
+        "f1": 0.6908,
+        "support": 443
+      },
+      "surface_heave": {
+        "precision": 0.7469,
+        "recall": 0.671,
+        "f1": 0.7069,
+        "support": 620
+      }
+    },
+    "confusion_matrix": [
+      [
+        116,
+        8,
+        4,
+        0,
+        1
+      ],
+      [
+        1,
+        266,
+        24,
+        88,
+        71
+      ],
+      [
+        1,
+        137,
+        596,
+        29,
+        34
+      ],
+      [
+        0,
+        79,
+        4,
+        325,
+        35
+      ],
+      [
+        5,
+        120,
+        23,
+        56,
+        416
+      ]
+    ]
+  },
+  "int8_accuracy_delta": -0.0291
+}

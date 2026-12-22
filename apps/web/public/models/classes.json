@@ -1,0 +1,10 @@
+{
+  "classes": [
+    "accessible_curb_ramp",
+    "clear_sidewalk",
+    "curb_ramp_missing",
+    "sidewalk_obstruction",
+    "surface_heave"
+  ],
+  "imgsz": 224
+}

@@ -1,10 +1,12 @@
 FROM node:22-alpine AS builder
 WORKDIR /app
-ARG VITE_API_URL=http://localhost:4000
+ARG VITE_API_URL=/api
 ENV VITE_API_URL=$VITE_API_URL
 COPY package.json tsconfig.json vite.config.ts index.html ./
 RUN npm install
 COPY public ./public
+# Bundle onnxruntime-web WASM assets locally for offline inference without external CDNs.
+RUN mkdir -p public/ort && cp node_modules/onnxruntime-web/dist/ort-wasm*.wasm node_modules/onnxruntime-web/dist/ort-wasm*.mjs public/ort/
 COPY src ./src
 RUN npm run build
 

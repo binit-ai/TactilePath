@@ -1,6 +1,9 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 
-export const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:4000';
+const rawApiUrl = (import.meta.env.VITE_API_URL || '/api').replace(/\/+$/, '');
+export const API_URL = rawApiUrl.startsWith('/')
+  ? `${window.location.origin}${rawApiUrl}`
+  : rawApiUrl;
 
 export type HazardClass =
   | 'curb_ramp_missing'

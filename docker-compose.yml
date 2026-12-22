@@ -4,6 +4,7 @@ services:
   postgres:
     build: ./infra/postgres
     container_name: tactilepath-db
+    restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-tactilepath}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
@@ -22,6 +23,7 @@ services:
   rabbitmq:
     image: rabbitmq:3.13-management-alpine
     container_name: tactilepath-rabbitmq
+    restart: unless-stopped
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-tactilepath}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in .env}
@@ -37,6 +39,7 @@ services:
   open311-mock:
     build: ./services/open311-mock
     container_name: tactilepath-open311
+    restart: unless-stopped
     environment:
       PORT: 4011
     ports:
@@ -45,6 +48,7 @@ services:
   api:
     build: ./apps/api
     container_name: tactilepath-api
+    restart: unless-stopped
     environment:
       PORT: 4000
       DATABASE_URL: postgres://${POSTGRES_USER:-tactilepath}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-tactilepath}
@@ -90,8 +94,9 @@ services:
     build:
       context: ./apps/web
       args:
-        VITE_API_URL: http://localhost:4000
+        VITE_API_URL: ${VITE_API_URL:-/api}
     container_name: tactilepath-web
+    restart: unless-stopped
     ports:
       - "${WEB_PORT:-5173}:80"
     depends_on:

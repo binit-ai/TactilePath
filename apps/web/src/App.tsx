@@ -39,6 +39,12 @@ const HAZARD_LABELS: Record<HazardClass, string> = {
   missing_sidewalk: 'Missing Sidewalk'
 };
 
+const ALL_CLASS_LABELS: Record<string, string> = {
+  ...HAZARD_LABELS,
+  accessible_curb_ramp: 'Accessible Curb Ramp (Clear)',
+  clear_sidewalk: 'Clear Sidewalk (No Hazard)'
+};
+
 export function App() {
   const [browserOnline, setBrowserOnline] = useState(navigator.onLine);
   const [simulateOffline, setSimulateOffline] = useState(false);
@@ -55,7 +61,14 @@ export function App() {
 
   const workerRef = useRef<Worker | null>(null);
   const [aiBackend, setAiBackend] = useState('loading worker...');
-  const [aiPreview, setAiPreview] = useState<{ url: string; latencyMs: number; blurred: number } | null>(null);
+  const [aiPreview, setAiPreview] = useState<{
+    url: string;
+    latencyMs: number;
+    blurred: number;
+    predictedLabel: string;
+    isHazard: boolean;
+    topPredictions: Array<{ label: string; confidence: number }>;
+  } | null>(null);
   const [reportClass, setReportClass] = useState<HazardClass>('sidewalk_obstruction');
   const [reportLocIdx, setReportLocIdx] = useState(4);
   const [reportConf, setReportConf] = useState(0.85);
@@ -80,8 +93,11 @@ export function App() {
     const rgba = ctx.getImageData(0, 0, c.width, c.height).data;
 
     const detected = await new Promise<{
-      hazardClass: HazardClass;
+      predictedClass: string;
+      hazardClass: HazardClass | null;
+      isHazard: boolean;
       confidence: number;
+      topPredictions: Array<{ label: string; confidence: number }>;
       privacyBoxes: Array<[number, number, number, number]>;
       latencyMs: number;
       backend: string;
@@ -99,11 +115,24 @@ export function App() {
     });
 
     const redacted = await blurPrivacyAreas(bitmap, detected.privacyBoxes);
-    setReportClass(detected.hazardClass);
-    setReportConf(detected.confidence);
+    const readableLabel = ALL_CLASS_LABELS[detected.predictedClass] || detected.predictedClass;
+    if (detected.isHazard && detected.hazardClass) {
+      setReportClass(detected.hazardClass);
+      setReportConf(Math.min(0.99, Math.max(0.4, detected.confidence)));
+    }
     setAiBackend(detected.backend);
-    setAiPreview({ url: redacted.previewUrl, latencyMs: detected.latencyMs, blurred: redacted.regionsBlurred });
-    const msg = `Edge-AI detected ${HAZARD_LABELS[detected.hazardClass]} (${Math.round(detected.confidence * 100)}%) in ${detected.latencyMs} ms. Privacy blur applied.`;
+    setAiPreview({
+      url: redacted.previewUrl,
+      latencyMs: detected.latencyMs,
+      blurred: redacted.regionsBlurred,
+      predictedLabel: readableLabel,
+      isHazard: detected.isHazard,
+      topPredictions: detected.topPredictions
+    });
+    const pct = Math.round(detected.confidence * 100);
+    const msg = detected.isHazard
+      ? `Edge-AI detected ${readableLabel} (${pct}%) in ${detected.latencyMs} ms. Privacy blur applied.`
+      : `Edge-AI checked photo: ${readableLabel} (${pct}%) in ${detected.latencyMs} ms. No hazard auto-filed.`;
     setStatusMsg(msg);
     speakText(msg);
   }
@@ -302,7 +331,7 @@ export function App() {
       <main id="main-content" className="layout">
         <aside className="sidebar">
           <section className="card" aria-label="Safe walking route finder">
-            <h2>Safe Route Finder (pgRouting)</h2>
+            <h2>1. Safe Route Finder (pgRouting)</h2>
             <label className="field">
               <span>Accessibility Profile</span>
               <select value={profile} onChange={(e) => setProfile(e.target.value as 'wheelchair' | 'vision' | 'standard')}>
@@ -337,7 +366,7 @@ export function App() {
           </section>
 
           <form className="card" onSubmit={handleSubmitReport} aria-label="Submit a sidewalk hazard">
-            <h2>Edge-AI Capture &amp; Offline Report</h2>
+            <h2>2. Edge-AI Capture &amp; Offline Report</h2>
             <div className="meta">Worker: {aiBackend}</div>
             <div className="status-row">
               <label className="btn" style={{ cursor: 'pointer' }}>
@@ -351,6 +380,12 @@ export function App() {
             {aiPreview && (
               <div className="route-summary">
                 <img src={aiPreview.url} alt="Privacy-blurred hazard preview" style={{ width: '100%', maxHeight: 130, objectFit: 'cover', borderRadius: 6 }} />
+                <div>
+                  <strong>{aiPreview.isHazard ? 'Hazard:' : 'Clear:'}</strong> {aiPreview.predictedLabel}
+                </div>
+                <div className="meta">
+                  {aiPreview.topPredictions.map((p) => `${ALL_CLASS_LABELS[p.label] || p.label} ${Math.round(p.confidence * 100)}%`).join(' · ')}
+                </div>
                 <div className="meta">{aiPreview.latencyMs} ms in Web Worker · {aiPreview.blurred} privacy area(s) blurred</div>
               </div>
             )}
@@ -371,8 +406,8 @@ export function App() {
               <input
                 type="range"
                 min="0.4"
-                max="0.95"
-                step="0.05"
+                max="0.99"
+                step="0.01"
                 value={reportConf}
                 onChange={(e) => setReportConf(Number(e.target.value))}
               />
@@ -392,7 +427,7 @@ export function App() {
           </form>
 
           <section className="card" aria-label="Mapped hazards list">
-            <h2>Mapped Hazards ({hazards.length})</h2>
+            <h2>3. Mapped Hazards ({hazards.length})</h2>
             <ul className="hazard-list">
               {hazards.map((h) => (
                 <li key={h.id} className="hazard-item">
